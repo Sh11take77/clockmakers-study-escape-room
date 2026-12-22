@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Clockmaker's Study — Escape Room</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: #14100c; color: #e8dcc3; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  h1 { font-size: 1.6rem; letter-spacing: .04em; color: #d9b36c; margin: 6px 0 2px; text-align: center; }
+  .sub { font-size: .85rem; color: #a08c66; margin-bottom: 12px; text-align: center; font-style: italic; }
+  #hud { display: flex; gap: 18px; font-size: .9rem; color: #c9b48a; margin-bottom: 10px; flex-wrap: wrap; justify-content: center; }
+  #hud b { color: #f0d9a0; }
+  #room { position: relative; width: min(880px, 96vw); aspect-ratio: 16/10; background: linear-gradient(180deg, #3a2c1e 0%, #2c2015 62%, #1d140c 62.2%, #241a10 100%); border: 3px solid #6b5322; border-radius: 10px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.7); }
+  .wallpaper { position: absolute; inset: 0 0 38% 0; background: repeating-linear-gradient(90deg, rgba(217,179,108,.05) 0 26px, transparent 26px 52px); }
+  .hotspot { position: absolute; cursor: pointer; border-radius: 8px; transition: filter .15s, transform .15s; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; user-select: none; }
+  .hotspot:hover { filter: brightness(1.25); transform: translateY(-2px); }
+  .hotspot .icon { font-size: clamp(28px, 6vw, 54px); line-height: 1; filter: drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
+  .hotspot .label { font-size: clamp(10px, 1.6vw, 13px); color: #e8dcc3; background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 20px; margin-top: 4px; letter-spacing: .03em; }
+  .hotspot.done { opacity: .55; }
+  #msg { width: min(880px, 96vw); min-height: 64px; background: #211910; border: 1px solid #6b5322; border-radius: 10px; padding: 12px 16px; margin-top: 12px; font-size: 1rem; line-height: 1.5; }
+  #msg .clue { color: #f0d9a0; font-style: italic; }
+  #bar { width: min(880px, 96vw); display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: stretch; }
+  #inv { flex: 1; min-width: 240px; background: #211910; border: 1px solid #6b5322; border-radius: 10px; padding: 8px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #inv .t { font-size: .8rem; color: #a08c66; letter-spacing: .08em; }
+  .item { background: #3a2c1a; border: 1px solid #8a6d2f; border-radius: 8px; padding: 4px 10px; font-size: .9rem; cursor: pointer; }
+  .item.sel { background: #d9b36c; color: #241a10; font-weight: bold; }
+  .item.used { opacity: .4; text-decoration: line-through; cursor: default; }
+  button.act { background: #3a2c1a; color: #e8dcc3; border: 1px solid #8a6d2f; border-radius: 10px; padding: 8px 16px; font-family: inherit; font-size: .95rem; cursor: pointer; }
+  button.act:hover { background: #4d3a20; }
+  #overlay { position: fixed; inset: 0; background: rgba(10,7,4,.82); display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+  #panel { background: #2a2013; border: 2px solid #d9b36c; border-radius: 14px; padding: 24px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.8); }
+  #panel h2 { color: #d9b36c; margin-bottom: 10px; font-size: 1.25rem; }
+  #panel p { line-height: 1.55; margin-bottom: 14px; font-size: .98rem; }
+  #codeDisplay { font-size: 2rem; letter-spacing: .5em; background: #14100c; border: 1px solid #8a6d2f; border-radius: 8px; padding: 8px 0 8px .5em; margin-bottom: 14px; color: #f0d9a0; min-height: 58px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .pad button { background: #3a2c1a; color: #e8dcc3; border: 1px solid #8a6d2f; border-radius: 8px; padding: 12px 0; font-size: 1.15rem; font-family: inherit; cursor: pointer; }
+  .pad button:hover { background: #4d3a20; }
+  .books { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+  .book { width: 46px; height: 110px; border-radius: 4px 4px 2px 2px; cursor: pointer; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; font-size: .8rem; color: #fff8e7; border: 1px solid rgba(0,0,0,.5); transition: transform .15s; }
+  .book:hover { transform: translateY(-6px); }
+  .book.pulled { transform: translateY(-14px); outline: 2px solid #f0d9a0; }
+  #win { display: none; text-align: center; margin-top: 14px; }
+  #win .big { font-size: 2rem; color: #d9b36c; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<h1>🕰️ The Clockmaker's Study</h1>
+<div class="sub">The door is locked. The clockmaker left in a hurry — and left clues behind.</div>
+<div id="hud">
+  <span>⏱ Time <b id="timer">0:00</b></span>
+  <span>🔍 Moves <b id="moves">0</b></span>
+  <span>💡 Hints used <b id="hints">0</b></span>
+  <span>🧩 Puzzles <b id="prog">0 / 5</b></span>
+</div>
+
+<div id="room">
+  <div class="wallpaper"></div>
+  <div class="hotspot" id="hs-painting" style="left:4%;top:8%;width:17%;height:34%" onclick="clickSpot('painting')">
+    <div class="icon">🖼️</div><div class="label">Painting</div>
+  </div>
+  <div class="hotspot" id="hs-clock" style="left:27%;top:5%;width:15%;height:38%" onclick="clickSpot('clock')">
+    <div class="icon">🕰️</div><div class="label">Grandfather clock</div>
+  </div>
+  <div class="hotspot" id="hs-shelf" style="left:47%;top:8%;width:19%;height:36%" onclick="clickSpot('shelf')">
+    <div class="icon">📚</div><div class="label">Bookshelf</div>
+  </div>
+  <div class="hotspot" id="hs-safe" style="left:70%;top:34%;width:13%;height:26%" onclick="clickSpot('safe')">
+    <div class="icon">🗄️</div><div class="label">Wall safe</div>
+  </div>
+  <div class="hotspot" id="hs-desk" style="left:10%;top:56%;width:24%;height:32%" onclick="clickSpot('desk')">
+    <div class="icon">🗄️</div><div class="label">Desk &amp; drawer</div>
+  </div>
+  <div class="hotspot" id="hs-rug" style="left:40%;top:74%;width:24%;height:18%" onclick="clickSpot('rug')">
+    <div class="icon">🧶</div><div class="label">Rug</div>
+  </div>
+  <div class="hotspot" id="hs-door" style="right:3%;top:18%;width:13%;height:66%" onclick="clickSpot('door')">
+    <div class="icon" style="font-size:clamp(44px,9vw,84px)">🚪</div><div class="label">Locked door</div>
+  </div>
+</div>
+
+<div id="msg">You wake on the study floor. The door is locked from the outside. Search the room — click anything that looks interesting. Select an inventory item, then click where to use it.</div>
+
+<div id="bar">
+  <div id="inv"><span class="t">INVENTORY</span><span id="invItems" style="color:#a08c66;font-size:.9rem">empty</span></div>
+  <button class="act" onclick="giveHint()">💡 Hint</button>
+  <button class="act" onclick="location.reload()">↻ Restart</button>
+</div>
+
+<div id="win">
+  <div class="big">🎉 You escaped!</div>
+  <p id="winText"></p>
+</div>
+
+<div id="overlay">
+  <div id="panel"></div>
+</div>
+
+<script>
+const S = {
+  moves: 0, hints: 0, start: Date.now(), won: false,
+  inv: [], selected: null,
+  rugKey: false, drawerOpen: false, noteRead: false,
+  clockOpen: false, shelfOpen: false, safeOpen: false,
+  solved: 0
+};
+const ITEMS = {
+  smallKey: '🔑 Small key',
+  screwdriver: '🪛 Screwdriver',
+  silverKey: '🗝️ Silver key',
+  finalKey: '🔐 Brass door key'
+};
+const $ = id => document.getElementById(id);
+
+setInterval(() => {
+  if (S.won) return;
+  const s = Math.floor((Date.now() - S.start) / 1000);
+  $('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}, 500);
+
+function say(html) { $('msg').innerHTML = html; }
+function bump() { S.moves++; $('moves').textContent = S.moves; }
+function progress() { S.solved++; $('prog').textContent = S.solved + ' / 5'; }
+function has(id) { return S.inv.includes(id); }
+function give(id) { if (!has(id)) { S.inv.push(id); renderInv(); } }
+function renderInv() {
+  const box = $('invItems');
+  if (!S.inv.length) { box.innerHTML = 'empty'; return; }
+  box.innerHTML = '';
+  S.inv.forEach(id => {
+    const el = document.createElement('span');
+    el.className = 'item' + (S.selected === id ? ' sel' : '');
+    el.textContent = ITEMS[id];
+    el.onclick = () => { S.selected = S.selected === id ? null : id; renderInv(); if (S.selected) say('Selected <b>' + ITEMS[id] + '</b>. Now click where to use it.'); };
+    box.appendChild(el);
+  });
+}
+function useSelected(id) { if (S.selected === id) { S.selected = null; renderInv(); return true; } return false; }
+
+function clickSpot(spot) {
+  if (S.won) return;
+  bump();
+  if (spot === 'painting') {
+    say('A portrait of the clockmaker, smirking. Behind the frame, scratched into the wood: <span class="clue">“Time hides what time stopped.”</span>');
+  }
+  else if (spot === 'rug') {
+    if (!S.rugKey) {
+      S.rugKey = true; give('smallKey'); progress(); $('hs-rug').classList.add('done');
+      say('Under the rug — a <b>🔑 Small key</b>. Classic. Added to your inventory.');
+    } else say('Just dust and a suspiciously rug-shaped outline now.');
+  }
+  else if (spot === 'desk') {
+    if (S.drawerOpen) { say('The drawer is open and empty. The note is still in your head: <span class="clue">“The clock stopped at 4:17. It only opens for its own time.”</span>'); return; }
+    if (useSelected('smallKey')) {
+      S.drawerOpen = true; S.noteRead = true; give('screwdriver'); progress(); $('hs-desk').classList.add('done');
+      say('The small key turns. Inside: a <b>🪛 Screwdriver</b> and a note — <span class="clue">“The clock stopped at 4:17. It only opens for its own time.”</span>');
+    } else say('The desk drawer is locked. It needs a small key. Select a key from your inventory, then click the desk.');
+  }
+  else if (spot === 'clock') {
+    if (S.clockOpen) { say('The clock ticks smugly. Its compartment is empty now.'); return; }
+    if (!S.drawerOpen) { say('A grandfather clock, stopped dead. Its face is screwed shut — you would need a tool, and a reason.'); return; }
+    openClockPanel();
+  }
+  else if (spot === 'shelf') {
+    if (S.shelfOpen) { say('The hidden compartment behind the books is empty.'); return; }
+    if (!S.clockOpen) { say('Rows of horology books. Five spines stand out: <b style="color:#c0392b">red</b>, <b style="color:#2471a3">blue</b>, <b style="color:#b7950b">gold</b>, <b style="color:#1e8449">green</b>, <b style="color:#7d3c98">purple</b>. They feel loose, like levers — but in what order?'); return; }
+    openShelfPanel();
+  }
+  else if (spot === 'safe') {
+    if (S.safeOpen) { say('The safe hangs open, empty.'); return; }
+    if (!S.shelfOpen) { say('A wall safe with a 3-digit keypad. Guessing 000–999 would take all night. There must be a code hidden somewhere.'); return; }
+    openCodePanel();
+  }
+  else if (spot === 'door') {
+    if (useSelected('finalKey') || has('finalKey')) { win(); }
+    else say('Solid oak, brass lock, no mercy. You need the <b>brass door key</b>.');
+  }
+}
+
+/* --- Clock puzzle: set the hands to 4:17 --- */
+let clockH = 12, clockM = 0;
+function openClockPanel() {
+  clockH = 12; clockM = 0;
+  showPanel(`
+    <h2>🕰️ The Stopped Clock</h2>
+    <p>You unscrew the face with the screwdriver. Behind it, a mechanism that only releases when the hands show <i>its own time</i>.</p>
+    <div id="codeDisplay" style="letter-spacing:.15em">12:00</div>
+    <div class="pad" style="grid-template-columns:repeat(2,1fr)">
+      <button onclick="adjClock(1,0)">Hour +1</button>
+      <button onclick="adjClock(0,1)">Minute +1</button>
+      <button onclick="adjClock(-1,0)">Hour −1</button>
+      <button onclick="adjClock(0,10)">Minute +10</button>
+    </div>
+    <button class="act" onclick="tryClock()">Set the time</button>
+    <button class="act" onclick="closePanel()">Step back</button>`);
+}
+function adjClock(h, m) {
+  clockH = ((clockH - 1 + h + 12) % 12) + 1;
+  clockM = (clockM + m + 60) % 60;
+  $('codeDisplay').textContent = clockH + ':' + String(clockM).padStart(2, '0');
+}
+function tryClock() {
+  bump();
+  if (clockH === 4 && clockM === 17) {
+    S.clockOpen = true; give('silverKey'); progress(); $('hs-clock').classList.add('done'); closePanel();
+    say('Click… whirr… <b>CLUNK.</b> A compartment springs open: a <b>🗝️ Silver key</b> and a strip of paper — <span class="clue">“First the sky, then the leaf, then the blood, then the crown, then the grape.”</span>');
+  } else say('Nothing happens. The mechanism wants a very specific time. (The drawer note knew it.)');
+}
+
+/* --- Bookshelf puzzle: pull books in clue order --- */
+const BOOKS = [
+  { name: 'red', color: '#922b21' }, { name: 'blue', color: '#1a5276' },
+  { name: 'gold', color: '#9a7d0a' }, { name: 'green', color: '#145a32' },
+  { name: 'purple', color: '#5b2c6f' }
+];
+const ORDER = ['blue', 'green', 'red', 'gold', 'purple']; // sky, leaf, blood, crown, grape
+let pulled = [];
+function openShelfPanel() {
+  pulled = [];
+  showPanel(`
+    <h2>📚 The Bookshelf</h2>
+    <p>Five loose books. The paper strip said: <i>sky, leaf, blood, crown, grape.</i><br>Pull them in order.</p>
+    <div class="books">${BOOKS.map(b => `<div class="book" id="book-${b.name}" style="background:${b.color}" onclick="pullBook('${b.name}')">${b.name.toUpperCase()}</div>`).join('')}</div>
+    <p id="pullMsg" style="min-height:24px;color:#a08c66">Pulled: none</p>
+    <button class="act" onclick="closePanel()">Step back</button>`);
+}
+function pullBook(name) {
+  bump();
+  if (pulled.includes(name)) return;
+  pulled.push(name);
+  $('book-' + name).classList.add('pulled');
+  $('pullMsg').textContent = 'Pulled: ' + pulled.join(' → ');
+  const ok = pulled.every((n, i) => n === ORDER[i]);
+  if (!ok) {
+    $('pullMsg').innerHTML = 'A dull <i>thunk</i> — wrong order. The books slide back.';
+    setTimeout(() => { pulled = []; BOOKS.forEach(b => $('book-' + b.name).classList.remove('pulled')); $('pullMsg').textContent = 'Pulled: none'; }, 900);
+    return;
+  }
+  if (pulled.length === ORDER.length) {
+    S.shelfOpen = true; progress(); $('hs-shelf').classList.add('done'); closePanel();
+    say('The shelf swings aside! A hidden compartment holds one thing: a card reading <span class="clue">“Safe code: the hour it stopped, the minute it stopped — minus the zeros.”</span> (4:17… so three digits.)');
+  }
+}
+
+/* --- Safe puzzle: code 417 --- */
+let code = '';
+function openCodePanel() {
+  code = '';
+  showPanel(`
+    <h2>🗄️ Wall Safe</h2>
+    <p>Three digits. The card said: <i>the hour it stopped, the minute it stopped.</i></p>
+    <div id="codeDisplay">___</div>
+    <div class="pad">
+      ${[1,2,3,4,5,6,7,8,9].map(n => `<button onclick="pressDigit('${n}')">${n}</button>`).join('')}
+      <button onclick="code='';drawCode()">⌫</button>
+      <button onclick="pressDigit('0')">0</button>
+      <button onclick="tryCode()">⏎</button>
+    </div>
+    <button class="act" onclick="closePanel()">Step back</button>`);
+}
+function drawCode() { $('codeDisplay').textContent = (code + '___').slice(0, 3); }
+function pressDigit(d) { if (code.length < 3) { code += d; drawCode(); } }
+function tryCode() {
+  bump();
+  if (code === '417') {
+    S.safeOpen = true; give('finalKey'); progress(); $('hs-safe').classList.add('done'); closePanel();
+    say('The safe sighs open. Inside, on velvet: the <b>🔐 Brass door key</b>. Now — the door!');
+  } else { say('Buzz. Wrong code. The keypad resets.'); code = ''; drawCode(); }
+}
+
+function showPanel(html) { $('panel').innerHTML = html; $('overlay').style.display = 'flex'; }
+function closePanel() { $('overlay').style.display = 'none'; }
+$('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closePanel(); });
+
+function giveHint() {
+  S.hints++; $('hints').textContent = S.hints; bump();
+  if (!S.rugKey) say('💡 Hint: clockmakers hide keys where feet go. Check the rug.');
+  else if (!S.drawerOpen) say('💡 Hint: select the 🔑 Small key in your inventory, then click the desk.');
+  else if (!S.clockOpen) say('💡 Hint: click the grandfather clock and set it to the time in the drawer note — 4:17.');
+  else if (!S.shelfOpen) say('💡 Hint: sky=blue, leaf=green, blood=red, crown=gold, grape=purple. Pull the books in that order.');
+  else if (!S.safeOpen) say('💡 Hint: the safe code is the stopped time without the colon: 417.');
+  else say('💡 Hint: you have the brass key. Click the door. Run!');
+}
+
+function win() {
+  S.won = true;
+  const s = Math.floor((Date.now() - S.start) / 1000);
+  const time = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const score = Math.max(100, 1000 - s - S.hints * 75 - S.moves * 2);
+  $('hs-door').querySelector('.icon').textContent = '🌅';
+  $('hs-door').querySelector('.label').textContent = 'Freedom!';
+  say('The brass key turns like it was oiled yesterday. Cold dawn air, birdsong, freedom. <b>You escaped the clockmaker\'s study!</b>');
+  $('win').style.display = 'block';
+  $('winText').innerHTML = `⏱ ${time} &nbsp;·&nbsp; 🔍 ${S.moves} moves &nbsp;·&nbsp; 💡 ${S.hints} hints<br><b style="color:#f0d9a0;font-size:1.3rem">Score: ${score}</b>`;
+}
+renderInv();
+</script>
+</body>
+</html>
